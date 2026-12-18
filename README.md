@@ -20,8 +20,9 @@ Implémentation complète en C d'un neurone formel (perceptron) à fonction d'ac
 │   └── main.c          # Point d'entrée CLI, orchestration du pipeline et libération mémoire
 └── data/
     ├── et.csv
-    ├── ou.csv
-    └── champignons.csv
+    ├── champignons200.csv
+    ├── champignons200hard.csv
+    └── champignons20000.csv
 ```
 
 ### Compilation et exécution
@@ -41,7 +42,7 @@ make
 * `normalisation` : `1` pour activer la normalisation Min-Max, `0` sinon (défaut : `1`).
 
 **Validation mémoire (Valgrind) :**
-Testé sur `data/champignons.csv` (`100` époques, `lr = 0.1`, `ratio = 0.8`, `normalisation = 1`) :
+Testé avec `valgrind` (aucune fuite mémoire détectée) :
 ```text
 HEAP SUMMARY:
     in use at exit: 0 bytes in 0 blocks
@@ -70,51 +71,48 @@ ERROR SUMMARY: 0 errors from 0 contexts
 
 ## 3. Résultats expérimentaux sur les jeux de données
 
-| Dataset | Split (`ratio`) | Normalisation | Époques (`lr = 0.1`) | Accuracy Train | Accuracy Test | Remarques |
+Tests réalisés avec `1000` époques et `lr = 0.1000` :
+
+| Dataset | Taille ($n$) | Split (`ratio`) | Normalisation | Accuracy Train | Accuracy Test | Remarques |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `data/et.csv` | Non (`1.0`) | Non (`0`) | 100 | **100,00 %** | — | Linéairement séparable (`w=[1.78, 1.79], b=-2.94`) |
-| `data/ou.csv` | Non (`1.0`) | Non (`0`) | 100 | **100,00 %** | — | Linéairement séparable (`w=[2.52, 2.51], b=-0.59`) |
-| `data/champignons.csv` | Oui (`0.8`) | Oui (`1`) | 100 | **100,00 %** | **100,00 %** | Convergence stable (`w=[2.74, 1.85, 1.98, -10.12], b=1.11`) |
-| `data/points2d.csv` *(à compléter)* | Oui (`0.8`) | Oui (`1`) | 100 | *XX,XX %* | *XX,XX %* | *Commande : `./output/main data/points2d.csv 100 0.1 0.8 1`* |
-| `data/xor.csv` *(à compléter)* | Non (`1.0`) | Non (`0`) | 100 | *XX,XX %* | — | *Non linéairement séparable (~50–75 % attendu)* |
+| `data/et.csv` | 4 | Oui (`0.8`) | Non (`0`) | **100,00 %** | **0,00 %*** | *3 train (classe 0) / 1 test (classe 1)* (`w=[-1.29, -1.29], b=-5.11`) |
+| `data/champignons200.csv` | 200 | Oui (`0.8`) | Oui (`1`) | **100,00 %** | **100,00 %** | Convergence symétrique (`w=[17.61, 16.53, 17.02, 17.48], b=-34.78`) |
+| `data/champignons200hard.csv` | 200 | Oui (`0.8`) | Oui (`1`) | **99,38 %** | **100,00 %** | Jeu plus bruité (`w=[18.06, 18.61, 19.40, 17.73], b=-36.75`) |
+| `data/champignons20000.csv` | 20000 | Oui (`0.8`) | Oui (`1`) | **100,00 %** | **100,00 %** | Passage à l'échelle (`w=[79.76, 79.87, 79.92, 79.87], b=-159.62`) |
+
+*\*Note sur `et.csv` : avec un split par défaut de `0.8`, les 3 exemples de classe `0` sont placés en entraînement et l'unique exemple de classe `1` en test. Le modèle n'ayant jamais vu la classe `1` à l'entraînement, il prédit `0`. Sans split (`ratio = 1.0`), il converge vers `100 %`.*
 
 ---
 
-## 4. Étude de cas : `data/champignons.csv` (Le secret du vieux sage)
+## 4. Étude de cas : `data/champignons200.csv`
 
-### 4.1 Comparaison de convergence avec et sans normalisation (`lr = 0.1`, `ratio = 0.8`)
+### 4.1 Comparaison de convergence avec et sans normalisation (`1000` époques, `ratio = 0.8`)
 
 Les quatre critères morphologiques des champignons (diamètre du chapeau, hauteur du pied, intensité de couleur, diamètre du pied) s'étendent de `0` à `255`.
 
-| Époques | Mode | Accuracy Train | Accuracy Test | F1-score Test | Évolution des poids ($w_3$) et du biais ($b$) |
-| :---: | :--- | :---: | :---: | :---: | :--- |
-| **5** | Sans normalisation | 81,25 % | **50,00 %** | **60,00 %** | $w_3 = -76.1500 \mid b = 0.5500$ |
-| **5** | **Avec normalisation** | **90,62 %** | **87,50 %** | **80,00 %** | $w_3 = -1.6688 \mid b = 0.0582$ |
-| **10** | Sans normalisation | 100,00 % | 100,00 % | 100,00 % | $w_3 = -100.5500 \mid b = 0.5500$ *(poids figés)* |
-| **10** | **Avec normalisation** | 96,88 % | 100,00 % | 100,00 % | $w_3 = -2.8328 \mid b = 0.2442$ |
-| **20** | Sans normalisation | 100,00 % | 100,00 % | 100,00 % | $w_3 = -100.5500 \mid b = 0.5500$ *(poids figés)* |
-| **20** | **Avec normalisation** | 100,00 % | 100,00 % | 100,00 % | $w_3 = -4.5081 \mid b = 0.4744$ |
-| **50** | Sans normalisation | 100,00 % | 100,00 % | 100,00 % | $w_3 = -100.5500 \mid b = 0.5500$ *(poids figés)* |
-| **50** | **Avec normalisation** | 100,00 % | 100,00 % | 100,00 % | $w_3 = -7.4191 \mid b = 0.8847$ |
-| **100** | Sans normalisation | 100,00 % | 100,00 % | 100,00 % | $w_3 = -100.5500 \mid b = 0.5500$ *(poids figés)* |
-| **100** | **Avec normalisation** | 100,00 % | 100,00 % | 100,00 % | $w_3 = -10.1221 \mid b = 1.1099$ |
+| Configuration | `lr` | Normalisation | Accuracy Train | Accuracy Test | F1-score Test | Poids appris / Biais |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Standard (normalisé)** | `0.1` | **Oui (`1`)** | **100,00 %** | **100,00 %** | **100,00 %** | `w=[17.61, 16.53, 17.02, 17.48]` \| `b=-34.78` |
+| **Non normalisé (`lr` fort)** | `0.1` | Non (`0`) | 60,62 % | **55,00 %** | **67,86 %** | `w=[4.62, 11.67, -8.31, 23.81]` \| `b=-1958.00` |
+| **Non normalisé (`lr` réduit)** | `0.0001` | Non (`0`) | 64,38 % | **60,00 %** | **69,23 %** | `w=[0.0018, 0.0027, -0.0027, 0.0257]` \| `b=-1.97` |
 
 **Analyse :**
-* **Instabilité initiale sans normalisation :** la mise à jour $\Delta w_i = \eta (y - \hat{y}) x_i$ est proportionnelle à $x_i \in [0, 255]$. À `lr = 0.1`, les pas atteignent jusqu'à `25,5` par exemple, propulsant $w_3$ à `-76.15` dès 5 époques. Ce saut dégrade fortement la généralisation (`50,00 %` d'accuracy sur le test, `4` faux positifs) tandis que le biais ($b = 0.55$) reste négligeable face aux poids.
-* **Saturation numérique vs marge régulière :** dès 10 époques sans normalisation, $|z|$ devient si grand que $\sigma(z)$ sature exactement à `0.0` ou `1.0` en précision `float` 32 bits : l'erreur $(y - \hat{y})$ s'annule et les poids restent figés jusqu'à l'époque 100 (`w = [36.60, 27.85, 29.70, -100.55]`). À l'inverse, la normalisation Min-Max ramène les entrées dans $[0, 1]$ : dès 5 époques, l'accuracy de test atteint `87,50 %` sans aucun faux positif, et la sigmoïde reste dans sa zone active pour élargir progressivement la marge de séparation jusqu'à l'époque 100.
+* **Divergence sans normalisation (`lr = 0.1`) :** la mise à jour $\Delta w_i = \eta (y - \hat{y}) x_i$ est proportionnelle à $x_i \in [0, 255]$. À `lr = 0.1`, les sauts de poids deviennent disproportionnés et le biais explose (`b = -1957.9983`), saturant la sigmoïde et bloquant l'apprentissage (`55,00 %` d'accuracy en test, `17` faux positifs).
+* **Convergence trop lente avec `lr` réduit (`0.0001`) :** réduire le taux d'apprentissage empêche l'explosion numérique des poids mais ralentit fortement la descente de gradient. Après `1000` époques, le modèle plafonne à `60,00 %` en test (`14` faux positifs, `2` faux négatifs).
+* **Stabilité avec la normalisation Min-Max (`lr = 0.1`) :** ramener toutes les caractéristiques dans $[0, 1]$ stabilise les pas de mise à jour et permet d'atteindre `100,00 %` d'accuracy et de F1-score sur le jeu de test.
 
 ### 4.2 Matrice de confusion et métriques sur le jeu de test
 
-À convergence (`100` époques, `lr = 0.1`, `ratio = 0.8`, `normalisation = 1`, `classe_positive = 1`) sur les `8` exemples de test :
+À convergence (`1000` époques, `lr = 0.1`, `ratio = 0.8`, `normalisation = 1`, `classe_positive = 1`) sur les `40` exemples de test de `champignons200.csv` :
 
 | | Prédit Positif (`1` : toxique) | Prédit Négatif (`0` : comestible) |
 | :--- | :---: | :---: |
-| **Réellement Positif (`1` : toxique)** | **TP = 3** | **FN = 0** |
-| **Réellement Négatif (`0` : comestible)** | **FP = 0** | **TN = 5** |
+| **Réellement Positif (`1` : toxique)** | **TP = 20** | **FN = 0** |
+| **Réellement Négatif (`0` : comestible)** | **FP = 0** | **TN = 20** |
 
-* **Accuracy :** $\frac{TP + TN}{TP + FP + TN + FN} = \frac{3 + 5}{8} = \mathbf{100,00\ \%}$
-* **Précision :** $\frac{TP}{TP + FP} = \frac{3}{3 + 0} = \mathbf{100,00\ \%}$
-* **Rappel (Recall) :** $\frac{TP}{TP + FN} = \frac{3}{3 + 0} = \mathbf{100,00\ \%}$
+* **Accuracy :** $\frac{TP + TN}{TP + FP + TN + FN} = \frac{20 + 20}{40} = \mathbf{100,00\ \%}$
+* **Précision :** $\frac{TP}{TP + FP} = \frac{20}{20 + 0} = \mathbf{100,00\ \%}$
+* **Rappel (Recall) :** $\frac{TP}{TP + FN} = \frac{20}{20 + 0} = \mathbf{100,00\ \%}$
 * **F1-score :** $2 \times \frac{1.0 \times 1.0}{1.0 + 1.0} = \mathbf{100,00\ \%}$
 
 ### 4.3 Choix de la classe positive et métrique prioritaire
@@ -125,24 +123,22 @@ Les quatre critères morphologiques des champignons (diamètre du chapeau, haute
   Il faut donc maximiser en priorité le **Rappel** ($\frac{TP}{TP + FN}$) pour garantir `FN = 0` (aucun champignon toxique ne doit passer), tout en surveillant le **F1-score** pour éviter un classifieur trivial qui rejetterait 100 % de la récolte.
 
 ### 4.4 Conclusion : peut-on faire confiance au perceptron pour remplacer le vieux sage ?
-**Non, pas en autonomie complète.** Bien que le modèle atteigne `100,00 %` sur le jeu de test synthétique, il ne peut servir que d'outil d'aide à la décision pour trois raisons :
-1. **Échantillon trop restreint :** `40` champignons au total (`32` en entraînement, `8` en test) sont statistiquement insuffisants pour garantir la généralisation à de nouvelles variétés ou variations morphologiques.
-2. **Frontière purement linéaire :** un perceptron monocouche ne sépare l'espace que par un hyperplan ; il échouerait face à des critères de toxicité non linéairement séparables.
-3. **Risque vital :** dans un problème où une seule erreur (`FN`) peut être mortelle, une validation empirique sur 8 exemples ne remplace pas une expertise humaine.
+**Non, pas en autonomie complète.** Bien que le modèle atteigne `100,00 %` sur `champignons200.csv`, `champignons200hard.csv` (test) et `champignons20000.csv` (4 000 exemples de test), il ne doit rester qu'un outil d'aide à la décision :
+1. **Frontière purement linéaire :** un perceptron monocouche ne sépare l'espace que par un hyperplan ; il échouerait face à des critères de toxicité non linéairement séparables dans la nature.
+2. **Dépendance critique à la normalisation :** comme le montre le test à `55,00 %` sans normalisation, le modèle est très sensible au prétraitement des entrées.
+3. **Risque vital :** dans un problème où une seule erreur (`FN`) peut être mortelle, la validation sur des données synthétiques ne remplace pas une expertise humaine.
 
 ---
 
 ## 5. Effet du mélange aléatoire (`shuffle` de Fisher-Yates)
 
-Test réalisé sur `data/champignons.csv` (`lr = 0.1`, `ratio = 0.8`, `normalisation = 1`) sur un faible nombre d'époques (`5` et `10`) en désactivant temporairement `melange()` en début d'époque :
+Test réalisé sur `data/champignons200.csv` (`lr = 0.1`, `ratio = 0.8`, `normalisation = 1`) sur `10` époques en désactivant temporairement `melange()` en début d'époque :
 
-| Configuration | Époques | Accuracy Train | Accuracy Test | F1-score Test | Comportement observé |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Sans shuffle** | 5 | 81,25 % | 87,50 % | 80,00 % | Trajectoire déterministe |
-| **Sans shuffle** | 10 | 90,62 % | 100,00 % | 100,00 % | Progression régulière |
-| **Avec shuffle** *(tirage A)* | 5 / 10 | 81,25 % / 90,62 % | 87,50 % / 87,50 % | 80,00 % / 80,00 % | Variance selon l'ordre tiré |
-| **Avec shuffle** *(tirage B)* | 5 / 10 | 96,88 % / 96,88 % | 100,00 % / 100,00 % | 100,00 % / 100,00 % | Convergence plus rapide |
+| Configuration | Époques | Accuracy Train | Accuracy Test | TP / FP / FN / TN | Rappel Test | F1-score Test |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Avec shuffle** | 10 | 98,12 % | 92,50 % | `17 / 0 / 3 / 20` | 85,00 % | 91,89 % |
+| **Sans shuffle** | 10 | 99,38 % | 97,50 % | `20 / 1 / 0 / 19` | 100,00 % | 97,56 % |
 
 **Explication :**
-* Sur `champignons.csv`, l'effet du *shuffle* reste **modéré** car les lignes du fichier CSV ne sont pas regroupées par classe : les exemples `0` et `1` y sont déjà entrelacés, ce qui évite que les poids ne soient poussés dans une seule direction pendant toute une demi-époque.
-* Sur un faible nombre d'époques et un petit jeu d'entraînement (`32` exemples), le mélange introduit une **variance stochastique** liée au caractère non commutatif des mises à jour en ligne (SGD) : selon l'ordre des derniers exemples vus en fin d'époque, la frontière converge légèrement plus vite ou plus lentement. Dès `20` époques, les deux approches rejoignent `100,00 %`, mais le *shuffle* demeure indispensable pour prévenir le biais de récence sur des fichiers triés par étiquette.
+* Sur un faible nombre d'époques (`10`), le mélange introduit une **variance stochastique** liée au caractère non commutatif des mises à jour en ligne (SGD) : selon l'ordre des derniers exemples vus en fin d'époque, la frontière oscille légèrement (`3` FN avec shuffle contre `1` FP sans shuffle).
+* Dès `1000` époques, les deux configurations convergent totalement vers `100,00 %`. Le *shuffle* demeure toutefois indispensable en pratique pour prévenir le biais de récence sur des fichiers triés par étiquette.
