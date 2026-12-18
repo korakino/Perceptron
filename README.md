@@ -63,9 +63,8 @@ ERROR SUMMARY: 0 errors from 0 contexts
   $$w_i \leftarrow w_i + \eta \cdot (y - \hat{y}) \cdot x_i \qquad \text{et} \qquad b \leftarrow b + \eta \cdot (y - \hat{y})$$
 
 ### Difficultés rencontrées et solutions apportées
-1. **Division entière cachée en C :** l'expression `(float)(nb_correcte / d.n)` effectuait une division entière avant la conversion en flottant, tronquant toute accuracy inférieure à `100 %` à `0.00 %`. Corrigé en convertissant explicitement le numérateur ou le dénominateur en `float` avant la division (`(float)nb_correcte / d.n` et `float den`).
-2. **Gestion des indices et double pointeur :** correction d'un accès hors limites sur le label (`data.dim` au lieu de `data.dim - 1`) lors du remplissage de la matrice de confusion, ainsi que du passage de pointeur (`perc` au lieu de `&perc`), détectés grâce à `-Wall -Wextra` et Valgrind.
-3. **Sécurisation mémoire CSV & mode sans split :** remise à `NULL` systématique des pointeurs après libération partielle en cas d'erreur de lecture CSV afin d'écarter tout risque de *double free*, et adaptation de `splitDataset` pour accepter `ratio = 1.0` (`test.n = 0`) sans allouer de jeu de test vide.
+1. **Gestion des indices et double pointeur :** correction d'un accès hors limites sur le label (`data.dim` au lieu de `data.dim - 1`) lors du remplissage de la matrice de confusion, ainsi que du passage de pointeur (`perc` au lieu de `&perc`), détectés grâce à `-Wall -Wextra` et Valgrind.
+2. **Sécurisation mémoire CSV & mode sans split :** remise à `NULL` systématique des pointeurs après libération partielle en cas d'erreur de lecture CSV afin d'écarter tout risque de *double free*, et adaptation de `splitDataset` pour accepter `ratio = 1.0` (`test.n = 0`) sans allouer de jeu de test vide.
 
 ---
 
@@ -81,6 +80,9 @@ Tests réalisés avec `1000` époques et `lr = 0.1000` :
 | `data/champignons20000.csv` | 20000 | Oui (`0.8`) | Oui (`1`) | **100,00 %** | **100,00 %** | Passage à l'échelle (`w=[79.76, 79.87, 79.92, 79.87], b=-159.62`) |
 
 *\*Note sur `et.csv` : avec un split par défaut de `0.8`, les 3 exemples de classe `0` sont placés en entraînement et l'unique exemple de classe `1` en test. Le modèle n'ayant jamais vu la classe `1` à l'entraînement, il prédit `0`. Sans split (`ratio = 1.0`), il converge vers `100 %`.*
+| `data/et.csv` | Non (`1.0`) | Non (`0`) | 100 | **100,00 %** | — | Linéairement séparable (`w=[1.78, 1.79], b=-2.94`) |
+| `data/ou.csv` | Non (`1.0`) | Non (`0`) | 100 | **100,00 %** | — | Linéairement séparable (`w=[2.52, 2.51], b=-0.59`) |
+| `data/champignons.csv` | Oui (`0.8`) | Oui (`1`) | 100 | **100,00 %** | **100,00 %** | Convergence stable (`w=[2.74, 1.85, 1.98, -10.12], b=1.11`) |
 
 ---
 
@@ -142,3 +144,5 @@ Test réalisé sur `data/champignons200.csv` (`lr = 0.1`, `ratio = 0.8`, `normal
 **Explication :**
 * Sur un faible nombre d'époques (`10`), le mélange introduit une **variance stochastique** liée au caractère non commutatif des mises à jour en ligne (SGD) : selon l'ordre des derniers exemples vus en fin d'époque, la frontière oscille légèrement (`3` FN avec shuffle contre `1` FP sans shuffle).
 * Dès `1000` époques, les deux configurations convergent totalement vers `100,00 %`. Le *shuffle* demeure toutefois indispensable en pratique pour prévenir le biais de récence sur des fichiers triés par étiquette.
+* Sur `champignons.csv`, l'effet du *shuffle* reste **modéré** car les lignes du fichier CSV ne sont pas regroupées par classe : les exemples `0` et `1` y sont déjà entrelacés, ce qui évite que les poids ne soient poussés dans une seule direction pendant toute une demi-époque.
+* Sur un faible nombre d'époques et un petit jeu d'entraînement (`32` exemples), le mélange introduit une **variance stochastique** liée au caractère non commutatif des mises à jour en ligne (SGD) : selon l'ordre des derniers exemples vus en fin d'époque, la frontière converge légèrement plus vite ou plus lentement. Dès `20` époques, les deux approches rejoignent `100,00 %`, mais le *shuffle* demeure indispensable pour prévenir le biais de récence sur des fichiers triés par étiquette.
