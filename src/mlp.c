@@ -110,38 +110,114 @@ void free_mlp(mlp *network)
     free(network);
 }
 
-
-
-float mlp_predict(const mlp *network, const float *x){
-    float *predict;
+float mlp_predict(const mlp *network, const float *x)
+{
+    if (network == NULL || x == NULL)
+        return 0.0f;
+    float *predict, *sortie;
+    float resultat;
     predict = malloc(sizeof(float) * network->layers[0].nb_neurons);
-    for(int i = 0; i < network->layers[0].nb_neurons; i++){
-        predict[i] = prediction(&network->layers[0].neurons[0][i], x);
-
-
-
-
+    if (predict == NULL)
+        return 0.0f;
+    for (int i = 0; i < network->layers[0].nb_neurons; i++)
+    {
+        predict[i] = prediction(&network->layers[0].neurons[i], x);
     }
 
+    for (int i = 1; i < network->nb_layers; i++)
+    {
+        sortie = malloc(sizeof(float) * network->layers[i].nb_neurons);
+        if (sortie == NULL)
+        {
+            free(predict); // Indispensable pour ne pas laisser de fuite mémoire
+            return 0.0f;
+        }
+        for (int j = 0; j < network->layers[i].nb_neurons; j++)
+        {
+            sortie[j] = prediction(network->layers[i].neurons[j], predict);
+        }
+        free(predict);
+        predict = sortie;
+        free(sortie);
+    }
+    resultat = predict[0];
+    free(predict);
+    return resultat;
+}
 
-    for (int i = 0; i < network->nb_layers; i++){
-        for(int j = 0; j < network->layers[i].nb_neurons; j++){
-            predict = malloc(sizeof(float) * network->layers[i].nb_neurons);
+void mlp_train(forward *forward, mlp *network, const float *x, const float label)
+{
+    if (network == NULL || forward == NULL || x == NULL)
+    {
+        return;
+    }
+    forward->nb_layers = network->nb_layers;
+    float sum = 0.0f;
+    float lr = network->lr;
 
+    const float *entree = x;
 
+    float **delta;
 
-        } 
+    // allocation de memoire pour le tableau de sortie
+    forward->output = malloc(sizeof(float *) * network->nb_layers);
+    delta = malloc(sizeof(float *) * network->nb_layers);
 
+    if (forward->output == NULL || delta == NULL)
+        return;
+    for (int i = 0; i < network->nb_layers; i++)
+    {
 
-
-
-
-
-
-
-
+        forward->output[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
+        delta[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
     }
 
+    for (int i = 0; i < network->nb_layers; i++)
+    {
+        for (int j = 0; j < network->layers[i].nb_neurons; j++)
+        {
+            forward->output[i][j] = prediction(network->layers[i].neurons[j], entree);
+        }
+        entree = forward->output[i];
+    }
 
+    for (int i = 0; i < network->layers[network->nb_layers - 1].nb_neurons; i++)
+        delta[network->nb_layers - 1][i] = label - forward->output[network->nb_layers - 1][i];
 
+    for (int i = network->nb_layers - 2; i >= 0; i--)
+    {
+        for (int j = 0; j < network->layers[i].nb_neurons; j++)
+        {
+            sum = 0.0f;
+            for (int k = 0; k < network->layers[i + 1].nb_neurons; k++)
+            {
+
+                sum += network->layers[i + 1].neurons[k]->w[j] * delta[i + 1][k];
+            }
+            delta[i][j] = forward->output[i][j] * (1.0f - forward->output[i][j]) * sum;
+        }
+    }
+    for (int i = 0; i < network->nb_layers; i++)
+    {
+        entree = (i == 0) ? x : forward->output[i - 1];
+        for (int j = 0; j < network->layers[i].nb_neurons; j++)
+        {
+            for (int p = 0; p < network->layers[i].neurons[j]->dim; p++)
+            {
+                network->layers[i].neurons[j]->w[p] += lr * delta[i][j] * entree[p];
+            }
+            // Mise à jour du biais
+            network->layers[i].neurons[j]->b += lr * delta[i][j];
+        }
+    }
+
+    //Libération mémoire de delta et forward->output
+    for (int i = 0; i < network->nb_layers; i++)
+    {
+        free(delta[i]);
+        free(forward->output[i]);
+    }
+    free(delta);
+    free(forward->output);
+    forward->output = NULL;
 }

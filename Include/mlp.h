@@ -17,6 +17,15 @@ typedef struct {
     layer *layers;        // Tableau de nb_layers couches
 } mlp;
 
+typedef struct{
+    float **output;
+    int nb_layers;
+
+
+}forward;
+
+
+
 mlp *create_mlp(const int *sizes, int nb_sizes, float lr);
 void free_mlp(mlp *network);
 
