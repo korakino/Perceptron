@@ -121,7 +121,7 @@ float mlp_predict(const mlp *network, const float *x)
         return 0.0f;
     for (int i = 0; i < network->layers[0].nb_neurons; i++)
     {
-        predict[i] = prediction(&network->layers[0].neurons[i], x);
+        predict[i] = prediction(network->layers[0].neurons[i], x);
     }
 
     for (int i = 1; i < network->nb_layers; i++)
@@ -138,14 +138,14 @@ float mlp_predict(const mlp *network, const float *x)
         }
         free(predict);
         predict = sortie;
-        free(sortie);
+        // free(sortie);
     }
     resultat = predict[0];
     free(predict);
     return resultat;
 }
 
-void mlp_train(forward *forward, mlp *network, const float *x, const float label)
+void mlp_maj(forward *forward, mlp *network, const float *x, const float label)
 {
     if (network == NULL || forward == NULL || x == NULL)
     {
@@ -164,7 +164,12 @@ void mlp_train(forward *forward, mlp *network, const float *x, const float label
     delta = malloc(sizeof(float *) * network->nb_layers);
 
     if (forward->output == NULL || delta == NULL)
+    {
+        free(forward->output);
+        free(delta);
+        forward->output = NULL;
         return;
+    }
     for (int i = 0; i < network->nb_layers; i++)
     {
 
@@ -211,7 +216,7 @@ void mlp_train(forward *forward, mlp *network, const float *x, const float label
         }
     }
 
-    //Libération mémoire de delta et forward->output
+    // Libération mémoire de delta et forward->output
     for (int i = 0; i < network->nb_layers; i++)
     {
         free(delta[i]);
@@ -220,4 +225,77 @@ void mlp_train(forward *forward, mlp *network, const float *x, const float label
     free(delta);
     free(forward->output);
     forward->output = NULL;
+}
+
+void mlp_entrainement(mlp *network, data *data, int nb_epoque)
+{
+    if (network == NULL || data == NULL || nb_epoque < 1 || data->exemple == NULL || network->nb_layers < 1 || network->layers[0].neurons[0]->dim != data->dim - 1)
+    {
+        return;
+    }
+    forward fwd;
+    int epoch = 0;
+    while (epoch < nb_epoque)
+    {
+        melange(data);
+        for (int i = 0; i < data->n; i++)
+        {
+            mlp_maj(&fwd, network, data->exemple[i], data->exemple[i][data->dim - 1]);
+        }
+
+        epoch++;
+    }
+}
+
+float mlp_accuracy(const mlp *network, data data)
+{
+
+    int nb_correcte = 0;
+    if (data.exemple == NULL || data.n <= 0 || network == NULL || network->layers == NULL || network->nb_layers < 1 || network->layers[0].neurons[0]->dim != data.dim - 1)
+    {
+        printf("valeur d'entrée incorrecte\n");
+        return -1;
+    }
+    for (int i = 0; i < data.n; i++)
+    {
+        float predict = mlp_predict(network, data.exemple[i]);
+        int label = (int)(data.exemple[i][data.dim - 1] + 0.5f);
+        if ((predict >= 0.5 && 1 == label) || (predict < 0.5 && 0 == label))
+        {
+            nb_correcte++;
+        }
+    }
+
+    return (float)nb_correcte / data.n;
+}
+
+void mlp_remplirMatrice(data data, matrice *matrice, const mlp *network, int classe_positive)
+{
+
+    if (matrice == NULL || network == NULL || network->layers == NULL || network->nb_layers < 1 || data.exemple == NULL || data.n <= 0 || network->layers[0].neurons[0]->dim != data.dim - 1 || (classe_positive != 0 && classe_positive != 1))
+    {
+        fprintf(stderr, "Erreur : parametres invalides dans mlp_remplirMatrice.\n");
+        return;
+    }
+    matrice->FN = 0;
+    matrice->TN = 0;
+    matrice->TP = 0;
+    matrice->FP = 0;
+    int label;
+    float predic;
+
+    for (int i = 0; i < data.n; i++)
+    {
+        label = (int)(data.exemple[i][data.dim - 1] + 0.5f);
+        predic = mlp_predict(network, data.exemple[i]);
+        int classe_predite = (predic >= 0.5f) ? 1 : 0;
+        if (classe_predite == label && label == classe_positive)
+            matrice->TP++;
+        else if (classe_predite != label && label != classe_positive)
+            matrice->FP++;
+        else if (classe_predite != label && label == classe_positive)
+            matrice->FN++;
+        else
+            matrice->TN++;
+    }
 }

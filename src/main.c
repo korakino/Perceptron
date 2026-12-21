@@ -1,4 +1,7 @@
-#include "../Include/perceptron.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include "../Include/mlp.h"
 #include "../Include/dataset.h"
 
 int main(int argc, char *argv[])
@@ -10,7 +13,7 @@ int main(int argc, char *argv[])
     }
 
     char *chemin = argv[1];
-    int epochs = 100;      // valeur par défaut si non précisée
+    int epochs = 1000;     // un peu plus élevé par défaut pour le MLP
     float lr = 0.1f;       // valeur par défaut si non précisée
     float ratio = 0.8f;    // valeur par défaut si non précisée
     int normalisation = 1; // valeur par défaut si non précisée
@@ -46,6 +49,7 @@ int main(int argc, char *argv[])
         freedataset(test);
         return 1;
     }
+
     if (splitDataset(&dataset, ratio, &train, &test) == -1)
     {
         freedataset(dataset);
@@ -54,9 +58,11 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    perceptron *perc = creation_p(dataset.dim - 1, lr);
+    int sizes[] = {dataset.dim - 1, 128, 64, 32, 16, 8, 1};
+    int nb_sizes = 7;
+    mlp *network = create_mlp(sizes, nb_sizes, lr);
 
-    if (perc == NULL)
+    if (network == NULL)
     {
         freedataset(dataset);
         freedataset(train);
@@ -69,7 +75,7 @@ int main(int argc, char *argv[])
         calcul(&norme, train);
         if (norme.max == NULL || norme.min == NULL)
         {
-            liberation_p(perc);
+            free_mlp(network);
             liberation_n(&norme);
             freedataset(dataset);
             freedataset(train);
@@ -82,20 +88,21 @@ int main(int argc, char *argv[])
 
     printf("Dataset : %d exemples (%d train, %d test), %d caracteristiques\n",
            dataset.n, train.n, test.n, dataset.dim - 1);
-    printf("Accuracy avant entrainement (train) : %.2f%%\n", accuracy(perc, train) * 100.0f);
+    // printf("Architecture MLP : [%d -> 4 -> 1]\n", dataset.dim - 1);
+    printf("Accuracy avant entrainement (train) : %.2f%%\n", mlp_accuracy(network, train) * 100.0f);
     if (test.n > 0)
-        printf("Accuracy avant entrainement (test)  : %.2f%%\n", accuracy(perc, test) * 100.0f);
+        printf("Accuracy avant entrainement (test)  : %.2f%%\n", mlp_accuracy(network, test) * 100.0f);
 
-    entrainement(perc, &train, epochs);
+    mlp_entrainement(network, &train, epochs);
 
     printf("Accuracy apres entrainement (%d epoques, lr=%.4f) :\n", epochs, lr);
-    printf("  -> Train : %.2f%%\n", accuracy(perc, train) * 100.0f);
+    printf("  -> Train : %.2f%%\n", mlp_accuracy(network, train) * 100.0f);
     if (test.n > 0)
     {
-        printf("  -> Test  : %.2f%%\n", accuracy(perc, test) * 100.0f);
+        printf("  -> Test  : %.2f%%\n", mlp_accuracy(network, test) * 100.0f);
 
         matrice mat = {0, 0, 0, 0};
-        remplirMatrice(test, &mat, perc, 1);
+        mlp_remplirMatrice(test, &mat, network, 1);
 
         printf("\nMatrice de confusion sur le test set (classe positive = 1) :\n");
         printf("  TP = %d | FP = %d\n", mat.TP, mat.FP);
@@ -108,14 +115,7 @@ int main(int argc, char *argv[])
         printf("  -> F1-score  : %.2f%%\n", scoreMatrice(mat) * 100.0f);
     }
 
-    printf("\nParametres appris : ");
-    for (int i = 0; i < perc->dim; i++)
-    {
-        printf("w[%d]=%.4f ", i, perc->w[i]);
-    }
-    printf("| b=%.4f\n", perc->b);
-
-    liberation_p(perc);
+    free_mlp(network);
     liberation_n(&norme);
     freedataset(dataset);
     freedataset(train);

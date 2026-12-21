@@ -33,4 +33,8 @@ void free_mlp(mlp *network);
 // Prototype à ajouter dans Include/mlp.h :
 float mlp_predict(const mlp *network, const float *x);
 
+void mlp_entrainement(mlp *network, data *data, int nb_epoque);
+float mlp_accuracy(const mlp *network, data data);
+void mlp_remplirMatrice(data data, matrice *matrice, const mlp *network, int classe_positive);
+
 #endif
