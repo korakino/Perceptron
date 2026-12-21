@@ -145,106 +145,113 @@ float mlp_predict(const mlp *network, const float *x)
     return resultat;
 }
 
-void mlp_maj(forward *forward, mlp *network, const float *x, const float label)
+void mlp_maj(forward *fwd, float **delta, mlp *network, const float *x, const float label)
 {
-    if (network == NULL || forward == NULL || x == NULL)
-    {
+    if (network == NULL || fwd == NULL || fwd->output == NULL || delta == NULL || x == NULL)
         return;
-    }
-    forward->nb_layers = network->nb_layers;
-    float sum = 0.0f;
-    float lr = network->lr;
 
+    float lr = network->lr;
     const float *entree = x;
 
-    float **delta;
-
-    // allocation de memoire pour le tableau de sortie
-    forward->output = malloc(sizeof(float *) * network->nb_layers);
-    delta = malloc(sizeof(float *) * network->nb_layers);
-
-    if (forward->output == NULL || delta == NULL)
-    {
-        free(forward->output);
-        free(delta);
-        forward->output = NULL;
-        return;
-    }
-    for (int i = 0; i < network->nb_layers; i++)
-    {
-
-        forward->output[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
-        delta[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
-    }
 
     for (int i = 0; i < network->nb_layers; i++)
     {
         for (int j = 0; j < network->layers[i].nb_neurons; j++)
         {
-            forward->output[i][j] = prediction(network->layers[i].neurons[j], entree);
+            fwd->output[i][j] = prediction(network->layers[i].neurons[j], entree);
         }
-        entree = forward->output[i];
+        entree = fwd->output[i];
     }
 
-    for (int i = 0; i < network->layers[network->nb_layers - 1].nb_neurons; i++)
-        delta[network->nb_layers - 1][i] = label - forward->output[network->nb_layers - 1][i];
+    int last = network->nb_layers - 1;
+    for (int i = 0; i < network->layers[last].nb_neurons; i++)
+    {
+        delta[last][i] = label - fwd->output[last][i];
+    }
 
     for (int i = network->nb_layers - 2; i >= 0; i--)
     {
         for (int j = 0; j < network->layers[i].nb_neurons; j++)
         {
-            sum = 0.0f;
+            float sum = 0.0f;
             for (int k = 0; k < network->layers[i + 1].nb_neurons; k++)
             {
-
                 sum += network->layers[i + 1].neurons[k]->w[j] * delta[i + 1][k];
             }
-            delta[i][j] = forward->output[i][j] * (1.0f - forward->output[i][j]) * sum;
-        }
-    }
-    for (int i = 0; i < network->nb_layers; i++)
-    {
-        entree = (i == 0) ? x : forward->output[i - 1];
-        for (int j = 0; j < network->layers[i].nb_neurons; j++)
-        {
-            for (int p = 0; p < network->layers[i].neurons[j]->dim; p++)
-            {
-                network->layers[i].neurons[j]->w[p] += lr * delta[i][j] * entree[p];
-            }
-            // Mise à jour du biais
-            network->layers[i].neurons[j]->b += lr * delta[i][j];
+            delta[i][j] = fwd->output[i][j] * (1.0f - fwd->output[i][j]) * sum;
         }
     }
 
-    // Libération mémoire de delta et forward->output
     for (int i = 0; i < network->nb_layers; i++)
     {
-        free(delta[i]);
-        free(forward->output[i]);
+        entree = (i == 0) ? x : fwd->output[i - 1];
+        for (int j = 0; j < network->layers[i].nb_neurons; j++)
+        {
+            perceptron *p = network->layers[i].neurons[j];
+            float step = lr * delta[i][j];
+            for (int p_idx = 0; p_idx < p->dim; p_idx++)
+            {
+                p->w[p_idx] += step * entree[p_idx];
+            }
+            p->b += step;
+        }
     }
-    free(delta);
-    free(forward->output);
-    forward->output = NULL;
 }
 
 void mlp_entrainement(mlp *network, data *data, int nb_epoque)
 {
-    if (network == NULL || data == NULL || nb_epoque < 1 || data->exemple == NULL || network->nb_layers < 1 || network->layers[0].neurons[0]->dim != data->dim - 1)
+    if (network == NULL || data == NULL || nb_epoque < 1 || data->exemple == NULL ||
+        network->layers == NULL || network->nb_layers < 1 ||
+        network->layers[0].neurons[0]->dim != data->dim - 1)
     {
         return;
     }
+
     forward fwd;
-    int epoch = 0;
-    while (epoch < nb_epoque)
+    fwd.nb_layers = network->nb_layers;
+    fwd.output = malloc(sizeof(float *) * network->nb_layers);
+    float **delta = malloc(sizeof(float *) * network->nb_layers);
+
+    if (fwd.output == NULL || delta == NULL)
+    {
+        free(fwd.output);
+        free(delta);
+        return;
+    }
+
+    for (int i = 0; i < network->nb_layers; i++)
+    {
+        fwd.output[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
+        delta[i] = malloc(sizeof(float) * network->layers[i].nb_neurons);
+        if (fwd.output[i] == NULL || delta[i] == NULL)
+        {
+            for (int j = 0; j <= i; j++)
+            {
+                free(fwd.output[j]);
+                free(delta[j]);
+            }
+            free(fwd.output);
+            free(delta);
+            return;
+        }
+    }
+
+    for (int epoch = 0; epoch < nb_epoque; epoch++)
     {
         melange(data);
         for (int i = 0; i < data->n; i++)
         {
-            mlp_maj(&fwd, network, data->exemple[i], data->exemple[i][data->dim - 1]);
+            mlp_maj(&fwd, delta, network, data->exemple[i], data->exemple[i][data->dim - 1]);
         }
-
-        epoch++;
     }
+
+    for (int i = 0; i < network->nb_layers; i++)
+    {
+        free(delta[i]);
+        free(fwd.output[i]);
+    }
+    free(delta);
+    free(fwd.output);
 }
 
 float mlp_accuracy(const mlp *network, data data)
